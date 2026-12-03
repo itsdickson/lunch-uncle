@@ -55,3 +55,10 @@ test("haversineMetres measures CT Hub 2 to Lavender MRT at under 600 m", () => {
   const distance = haversineMetres(ctHub2, lavenderMrt);
   assert.ok(distance > 400 && distance < 550, `got ${distance}`);
 });
+
+test("singaporeNow formats in UTC+8 with weekday", async () => {
+  const { singaporeNow } = await import("../src/prompt.js");
+  const out = singaporeNow(new Date("2026-12-03T02:46:00Z"));
+  assert.match(out, /Thursday/);
+  assert.match(out, /10:46/);
+});
