@@ -1,0 +1,933 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lunch Uncle Bug Report</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: one narrow report column. Summary and fix-first notes up top, a severity filter, then one card per bug with source on the left and run output on the right (stacked on phones). */
+:root{
+  --bg:#f3f5f7; --surface:#ffffff; --fg:#13181d; --mut:#56626e; --line:#d8dee4;
+  --accent:#0d6b5e; --accent-bg:#dff1ed;
+  --high:#b72d1c; --high-bg:#fbe5e1; --med:#9a5b00; --med-bg:#fbeccf; --low:#46596b; --low-bg:#e3e9ee;
+  --code-bg:#edf0f3; --out-bg:#10151a; --out-fg:#cde3d2; --out-mut:#7f9488;
+  --font-body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-head:"Space Grotesk","Inter",system-ui,sans-serif;
+  --font-mono:"JetBrains Mono",ui-monospace,Consolas,"Courier New",monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e1215; --surface:#161b1f; --fg:#e6ebef; --mut:#9aa6af; --line:#2a3238;
+  --accent:#5fc9b3; --accent-bg:#14312b;
+  --high:#ff8d7b; --high-bg:#3a1915; --med:#f3b653; --med-bg:#36270c; --low:#a6b9c9; --low-bg:#222c35;
+  --code-bg:#0c1013; --out-bg:#0a0e11; --out-fg:#c3dcc9; --out-mut:#6f8478; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e1215; --surface:#161b1f; --fg:#e6ebef; --mut:#9aa6af; --line:#2a3238;
+  --accent:#5fc9b3; --accent-bg:#14312b;
+  --high:#ff8d7b; --high-bg:#3a1915; --med:#f3b653; --med-bg:#36270c; --low:#a6b9c9; --low-bg:#222c35;
+  --code-bg:#0c1013; --out-bg:#0a0e11; --out-fg:#c3dcc9; --out-mut:#6f8478; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.55 var(--font-body);margin:0}
+.wrap{max-width:1040px;margin:0 auto;padding-block:28px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:var(--font-head);margin:0;text-wrap:balance}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.1;letter-spacing:-.01em}
+.sub{color:var(--mut);margin:8px 0 0;max-width:68ch}
+code{font-family:var(--font-mono);font-size:.9em}
+
+.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:22px 0 14px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px;min-width:0}
+.stat b{display:block;font:700 26px/1 var(--font-head);font-variant-numeric:tabular-nums}
+.stat span{display:block;margin-top:6px;color:var(--mut);font-size:12.5px}
+.stat.sev-high b{color:var(--high)}.stat.sev-med b{color:var(--med)}.stat.sev-low b{color:var(--low)}
+
+.notes{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 18px;margin:0 0 18px}
+.notes h2{font-size:15px;margin-bottom:6px}
+.notes ul{margin:0;padding-left:18px;display:grid;gap:5px}
+.notes li{max-width:90ch}
+
+.bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin:0 0 6px}
+.filters{display:flex;flex-wrap:wrap;gap:6px}
+.filters button{font:500 13px var(--font-body);color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:99px;padding:5px 12px;cursor:pointer}
+.filters button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.filters button:focus-visible,.tocchip:focus-visible,.bug-id:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.toc{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 22px}
+.tocchip{font:500 12px var(--font-mono);text-decoration:none;padding:2px 8px;border-radius:5px}
+.tocchip.sev-high{background:var(--high-bg);color:var(--high)}
+.tocchip.sev-med{background:var(--med-bg);color:var(--med)}
+.tocchip.sev-low{background:var(--low-bg);color:var(--low)}
+
+.bug{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 18px 18px;margin:0 0 14px;scroll-margin-top:12px}
+.bug:target{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.bug-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bug-id{font:500 14px var(--font-mono);color:var(--fg);text-decoration:none}
+.pill{font:600 11px var(--font-body);letter-spacing:.04em;text-transform:uppercase;padding:2px 9px;border-radius:99px}
+.pill.sev-high{background:var(--high-bg);color:var(--high)}
+.pill.sev-med{background:var(--med-bg);color:var(--med)}
+.pill.sev-low{background:var(--low-bg);color:var(--low)}
+.pill.status{background:var(--accent-bg);color:var(--accent)}
+.bug h2{font-size:19px;line-height:1.25;margin:8px 0 4px}
+.claim{margin:0 0 12px;color:var(--mut);max-width:80ch}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media (max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}}
+.col{min-width:0}
+.col h3{font:600 11px var(--font-body);letter-spacing:.07em;text-transform:uppercase;color:var(--mut);margin-bottom:6px}
+figure{margin:0 0 10px}
+figcaption{font:500 12px var(--font-mono);color:var(--mut);margin-bottom:3px}
+figcaption span{opacity:.8}
+pre{margin:0;padding:10px 12px;border-radius:7px;overflow-x:auto;font:12.5px/1.5 var(--font-mono);tab-size:2}
+pre.code{background:var(--code-bg);white-space:pre}
+pre.out{background:var(--out-bg);color:var(--out-fg);white-space:pre-wrap;word-break:break-word}
+.foot{color:var(--mut);font-size:13px;margin-top:26px;max-width:80ch}
+.foot p{margin:0 0 8px}
+.empty{display:none;color:var(--mut);padding:20px 0}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>Lunch Uncle Bug Report</h1>
+  <p class="sub">25 suspected bugs in the <code>lunch-uncle</code> Cloudflare Worker, found by four review lenses and then run against the repo's real <code>src/</code> code with the network mocked.</p>
+
+  <section class="summary" aria-label="Summary">
+    <div class="stat sev-high"><b>4</b><span>High severity</span></div>
+    <div class="stat sev-med"><b>12</b><span>Medium severity</span></div>
+    <div class="stat sev-low"><b>9</b><span>Low severity</span></div>
+    <div class="stat"><b>21</b><span>Reproduced by running the code</span></div>
+    <div class="stat"><b>4</b><span>Confirmed by reading the code</span></div>
+  </section>
+
+  <section class="notes" aria-label="Read this first">
+    <h2>Read this first</h2>
+    <ul>
+      <li><b>B1 and B2 hide each other.</b> The food-word guard in <code>src/loop.js:21</code> stops food questions before the model is called, so the doubled <code>/chat/completions</code> URL in <code>src/loop.js:61</code> only shows up for messages without a food word. Fix one and the other appears.</li>
+      <li><b>B3 breaks every answer.</b> Results are searched and measured from Bedok, about 7.4 km from CT Hub 2, and then described to the model as walking distances.</li>
+      <li><b>B4 can run up the bill.</b> <code>MAX_ROUNDS</code> is never enforced, and <code>/chat</code> has no auth or rate limit (B12).</li>
+      <li><b>Not covered here.</b> The live LLM endpoint was never called, so the real 404 for B1 is unverified. How Google weighs the location bias (B6) also needs a live call.</li>
+    </ul>
+  </section>
+
+  <div class="bar">
+    <div class="filters" role="group" aria-label="Filter by severity">
+      <button type="button" id="f-all" data-f="all" aria-pressed="true">All 25</button>
+      <button type="button" id="f-high" data-f="high" aria-pressed="false">High 4</button>
+      <button type="button" id="f-med" data-f="med" aria-pressed="false">Medium 12</button>
+      <button type="button" id="f-low" data-f="low" aria-pressed="false">Low 9</button>
+    </div>
+  </div>
+  <nav class="toc" aria-label="Jump to a bug"><a href="#B1" class="tocchip sev-high" data-sev="high" title="Doubled /chat/completions URL">B1</a><a href="#B2" class="tocchip sev-high" data-sev="high" title="Food-word guard returns the canned reply instead of running the loop">B2</a><a href="#B3" class="tocchip sev-high" data-sev="high" title="Search centre hardcoded to Bedok, not CT Hub 2">B3</a><a href="#B4" class="tocchip sev-high" data-sev="high" title="MAX_ROUNDS never enforced (round never incremented)">B4</a><a href="#B5" class="tocchip sev-med" data-sev="med" title="Opening hours requested but dropped; model never sees open/closed">B5</a><a href="#B6" class="tocchip sev-med" data-sev="med" title="800 m radius is only a bias; nothing enforces walking distance">B6</a><a href="#B7" class="tocchip sev-med" data-sev="med" title="Model only gets a UTC timestamp; no Singapore time, weekday or holiday info">B7</a><a href="#B8" class="tocchip sev-med" data-sev="med" title="No error boundary around tool execution: one network error kills the whole turn">B8</a><a href="#B9" class="tocchip sev-med" data-sev="med" title="Tool fetches have no timeout (only the LLM call does)">B9</a><a href="#B10" class="tocchip sev-med" data-sev="med" title="Unvalidated model response: empty choices crash; null content becomes blank reply">B10</a><a href="#B11" class="tocchip sev-med" data-sev="med" title="Malformed tool arguments crash the turn or send undefined to Places">B11</a><a href="#B12" class="tocchip sev-med" data-sev="med" title="Client-supplied history is unvalidated and uncapped (injection + cost)">B12</a><a href="#B13" class="tocchip sev-med" data-sev="med" title="Prompt caching defeated: random UUID + timestamp lead the prompt; session id new every turn">B13</a><a href="#B14" class="tocchip sev-med" data-sev="med" title="No max_tokens on the model call; usage is discarded">B14</a><a href="#B15" class="tocchip sev-med" data-sev="med" title="No caching or de-duplication of paid Places calls">B15</a><a href="#B25" class="tocchip sev-med" data-sev="med" title="No retry/backoff for LLM 429 or 5xx">B25</a><a href="#B16" class="tocchip sev-low" data-sev="low" title="Stale TODO comment and README step">B16</a><a href="#B17" class="tocchip sev-low" data-sev="low" title="CLAUDE.md says .dev.vars is gitignored, but it is not">B17</a><a href="#B18" class="tocchip sev-low" data-sev="low" title="Test title/assertion mismatch and no test for formatPlaces">B18</a><a href="#B19" class="tocchip sev-low" data-sev="low" title="formatForecast throws if `forecasts` is missing">B19</a><a href="#B20" class="tocchip sev-low" data-sev="low" title="formatPlaces throws on a place without a location">B20</a><a href="#B21" class="tocchip sev-low" data-sev="low" title="UI stores error replies in conversation history">B21</a><a href="#B22" class="tocchip sev-low" data-sev="low" title="stop_code is not validated">B22</a><a href="#B23" class="tocchip sev-low" data-sev="low" title="minutesFromNow rounding and clamping hide detail">B23</a><a href="#B24" class="tocchip sev-low" data-sev="low" title="User-derived tool arguments are logged on every call">B24</a></nav>
+
+  <div id="list">
+
+<article class="bug" id="B1" data-sev="high">
+  <header class="bug-head">
+    <a class="bug-id" href="#B1">B1</a>
+    <span class="pill sev-high">High</span>
+    <span class="pill status">Reproduced</span>
+  </header>
+  <h2>Doubled /chat/completions URL</h2>
+  <p class="claim">LLM_BASE_URL already ends in /chat/completions, and callModel appends it again, so every model call goes to a wrong path.</p>
+  <div class="cols">
+    <div class="col">
+      <h3>Source</h3>
+      <figure><figcaption>src/loop.js<span> lines 5-6</span></figcaption><pre class="code">  5  const LLM_BASE_URL = "https://opencode.ai/inference/go/openai/v1/chat/completions";
+  6  const LLM_MODEL = "glm-5.3-flash";</pre></figure><figure><figcaption>src/loop.js<span> lines 61</span></figcaption><pre class="code"> 61    const res = await fetch(`${LLM_BASE_URL}/chat/completions`, {</pre></figure>
+    </div>
+    <div class="col">
+      <h3>Run output</h3>
+      <figure><figcaption>Real src/ code, mocked network, fake keys</figcaption><pre class="out">Message sent: "should I bring umbrella" (no food word, so it passes the guard)
+URL the code actually fetched:
+  https://opencode.ai/inference/go/openai/v1/chat/completions/chat/completions
+Contains duplicated segment? true
+Error thrown (mock returned 404 for any URL, so this part is simulated): LLM returned 404: Not Found
+NOTE: the live endpoint was NOT called; whether it really 404s is unverified.</pre></figure>
+    </div>
+  </div>
+</article>
+
+<article class="bug" id="B2" data-sev="high">
+  <header class="bug-head">
+    <a class="bug-id" href="#B2">B2</a>
+    <span class="pill sev-high">High</span>
+    <span class="pill status">Reproduced</span>
+  </header>
+  <h2>Food-word guard returns the canned reply instead of running the loop</h2>
+  <p class="claim">`|| FOOD_WORDS.test(message)` makes every message containing eat/lunch/food/makan/hungry/restaurant/hawker return the fallback with no LLM or tool call.</p>
+  <div class="cols">
+    <div class="col">
+      <h3>Source</h3>
+      <figure><figcaption>src/loop.js<span> lines 12</span></figcaption><pre class="code"> 12  const FOOD_WORDS = /\b(eat|lunch|food|makan|hungry|restaurant|hawker)\b/i;</pre></figure><figure><figcaption>src/loop.js<span> lines 19-23</span></figcaption><pre class="code"> 19  export async function runLoop(history, message, env) {
+ 20    // If the Places key is missing, Uncle cannot search, so give a safe answer.
+ 21    if (!env.GOOGLE_PLACES_API_KEY || FOOD_WORDS.test(message)) {
+ 22      return FALLBACK_REPLY;
+ 23    }</pre></figure>
+    </div>
+    <div class="col">
+      <h3>Run output</h3>
+      <figure><figcaption>Real src/ code, mocked network, fake keys</figcaption><pre class="out">"where to eat lunch?"  -&gt;  "Just go Berseh Food Centre lah."   (fetch calls made: 0)
+"any good food nearby"  -&gt;  "Just go Berseh Food Centre lah."   (fetch calls made: 0)
+"I am hungry"  -&gt;  "Just go Berseh Food Centre lah."   (fetch calls made: 0)
+"makan where"  -&gt;  "Just go Berseh Food Centre lah."   (fetch calls made: 0)
+"should I bring umbrella"  -&gt;  "model reply"   (goes to the model)
+Same message, Places key MISSING  -&gt;  "Just go Berseh Food Centre lah."  (config error silently hidden)</pre></figure>
+    </div>
+  </div>
+</article>
+
+<article class="bug" id="B3" data-sev="high">
+  <header class="bug-head">
+    <a class="bug-id" href="#B3">B3</a>
+    <span class="pill sev-high">High</span>
+    <span class="pill status">Reproduced</span>
+  </header>
+  <h2>Search centre hardcoded to Bedok, not CT Hub 2</h2>
+  <p class="claim">findLunchPlaces uses (1.3236, 103.9273) instead of the exported CT_HUB_2 (1.3115, 103.8615). Bias circle and distance_m are both measured from the wrong point.</p>
+  <div class="cols">
+    <div class="col">
+      <h3>Source</h3>
+      <figure><figcaption>src/tools.js<span> lines 10</span></figcaption><pre class="code"> 10  export const CT_HUB_2 = { latitude: 1.3115, longitude: 103.8615 };</pre></figure><figure><figcaption>src/tools.js<span> lines 102-113</span></figcaption><pre class="code">102  async function findLunchPlaces({ query, open_now = false }, env) {
+103    const centre = { latitude: 1.3236, longitude: 103.9273 };
+104  
+105    const body = {
+106      textQuery: query,
+107      includedType: "restaurant",
+108      openNow: open_now,
+109      pageSize: MAX_PLACES,
+110      locationBias: {
+111        circle: { center: centre, radius: SEARCH_RADIUS_METRES },
+112      },
+113    };</pre></figure>
+    </div>
+    <div class="col">
+      <h3>Run output</h3>
+      <figure><figcaption>Real src/ code, mocked network, fake keys</figcaption><pre class="out">Request body sent to Places:
+{
+  "textQuery": "chicken rice",
+  "includedType": "restaurant",
+  "openNow": false,
+  "pageSize": 10,
+  "locationBias": {
+    "circle": {
+      "center": {
+        "latitude": 1.3236,
+        "longitude": 103.9273
+      },
+      "radius": 800
+    }
+  }
+}
+Search centre used: 1.3236, 103.9273
+CT_HUB_2 constant:  1.3115, 103.8615
+Distance between the two: 7437 m (~7.4 km)
+A place AT CT Hub 2's coordinates is reported to the model as:
+{"places":[{"name":"Cafe at CT Hub 2 lobby","rating":4.4,"distance_m":7437}]}</pre></figure>
+    </div>
+  </div>
+</article>
+
+<article class="bug" id="B4" data-sev="high">
+  <header class="bug-head">
+    <a class="bug-id" href="#B4">B4</a>
+    <span class="pill sev-high">High</span>
+    <span class="pill status">Reproduced</span>
+  </header>
+  <h2>MAX_ROUNDS never enforced (round never incremented)</h2>
+  <p class="claim">`round` is initialised to 0 and never incremented, so while (round &lt; MAX_ROUNDS) never exits on its own and the 'too many times' return is unreachable.</p>
+  <div class="cols">
+    <div class="col">
+      <h3>Source</h3>
+      <figure><figcaption>src/loop.js<span> lines 9</span></figcaption><pre class="code">  9  const MAX_ROUNDS = 8;</pre></figure><figure><figcaption>src/loop.js<span> lines 35-37</span></figcaption><pre class="code"> 35    let round = 0;
+ 36    while (round &lt; MAX_ROUNDS) {
+ 37      const assistant = await callModel(messages, env, sessionId);</pre></figure><figure><figcaption>src/loop.js<span> lines 55-57</span></figcaption><pre class="code"> 55    }
+ 56  
+ 57    return "Uncle tried too many times already. Ask something simpler.";</pre></figure>
+    </div>
+    <div class="col">
+      <h3>Run output</h3>
+      <figure><figcaption>Real src/ code, mocked network, fake keys</figcaption><pre class="out">Mock model ALWAYS asks for get_rain_forecast. MAX_ROUNDS in the code = 8.
+LLM calls made before the harness killed it: 26
+Outcome: harness: killed the run after 25 LLM calls
+Log lines printed by the loop (first 3 and last 1):
+  round 0: get_rain_forecast {}
+  round 0: get_rain_forecast {}
+  round 0: get_rain_forecast {}
+  ...
+  round 0: get_rain_forecast {}
+Every log line says "round 0" because the counter never moves.</pre></figure>
+    </div>
+  </div>
+</article>
+
+<article class="bug" id="B5" data-sev="med">
+  <header class="bug-head">
+    <a class="bug-id" href="#B5">B5</a>
+    <span class="pill sev-med">Medium</span>
+    <span class="pill status">Reproduced</span>
+  </header>
+  <h2>Opening hours requested but dropped; model never sees open/closed</h2>
+  <p class="claim">The tool promises 'whether it is open now' and the prompt says 'If a place is closed, say so', but formatPlaces returns only name, rating, distance_m.</p>
+  <div class="cols">
+    <div class="col">
+      <h3>Source</h3>
+      <figure><figcaption>src/tools.js<span> lines 30-31</span></figcaption><pre class="code"> 30        description:
+ 31          "Search for places to eat near CT Hub 2. Returns name, rating, distance and whether it is open now.",</pre></figure><figure><figcaption>src/tools.js<span> lines 120-121</span></figcaption><pre class="code">120        "X-Goog-FieldMask":
+121          "places.id,places.displayName,places.location,places.rating,places.currentOpeningHours",</pre></figure><figure><figcaption>src/tools.js<span> lines 137-143</span></figcaption><pre class="code">137  export function formatPlaces(places, origin) {
+138    return places.map(({ displayName, rating, location }) =&gt; ({
+139      name: displayName?.text ?? "Unnamed",
+140      rating: rating ?? null,
+141      distance_m: Math.round(haversineMetres(origin, location)),
+142    }));
+143  }</pre></figure><figure><figcaption>src/prompt.js<span> lines 16</span></figcaption><pre class="code"> 16  - If a place is closed, say so and pick something else.</pre></figure>
+    </div>
+    <div class="col">
+      <h3>Run output</h3>
+      <figure><figcaption>Real src/ code, mocked network, fake keys</figcaption><pre class="out">Field mask requested: places.id,places.displayName,places.location,places.rating,places.currentOpeningHours
+openNow sent in body (default): false
+Mock Google says this place has currentOpeningHours.openNow = false
+What the model receives:
+{"places":[{"name":"Closed Noodle Shop","rating":4.1,"distance_m":7437}]}
+Fields per place the model sees: name, rating, distance_m
+Any open/closed field among them? false</pre></figure>
+    </div>
+  </div>
+</article>
+
+<article class="bug" id="B6" data-sev="med">
+  <header class="bug-head">
+    <a class="bug-id" href="#B6">B6</a>
+    <span class="pill sev-med">Medium</span>
+    <span class="pill status">Reproduced</span>
+  </header>
+  <h2>800 m radius is only a bias; nothing enforces walking distance</h2>
+  <p class="claim">locationBias is a hint, not a restriction, and formatPlaces neither filters nor sorts by distance_m.</p>
+  <div class="cols">
+    <div class="col">
+      <h3>Source</h3>
+      <figure><figcaption>src/tools.js<span> lines 12</span></figcaption><pre class="code"> 12  const SEARCH_RADIUS_METRES = 800;</pre></figure><figure><figcaption>src/tools.js<span> lines 105-113</span></figcaption><pre class="code">105    const body = {
+106      textQuery: query,
+107      includedType: "restaurant",
+108      openNow: open_now,
+109      pageSize: MAX_PLACES,
+110      locationBias: {
+111        circle: { center: centre, radius: SEARCH_RADIUS_METRES },
+112      },
+113    };</pre></figure><figure><figcaption>src/tools.js<span> lines 137-143</span></figcaption><pre class="code">137  export function formatPlaces(places, origin) {
+138    return places.map(({ displayName, rating, location }) =&gt; ({
+139      name: displayName?.text ?? "Unnamed",
+140      rating: rating ?? null,
+141      distance_m: Math.round(haversineMetres(origin, location)),
+142    }));
+143  }</pre></figure>
+    </div>
+    <div class="col">
+      <h3>Run output</h3>
+      <figure><figcaption>Real src/ code, mocked network, fake keys</figcaption><pre class="out">Request keys: textQuery, includedType, openNow, pageSize, locationBias
+Has locationBias? true   Has locationRestriction? false
+Mock Google returns a far place first. Tool output, unfiltered and unsorted:
+[
+  {
+    "name": "Far Away Cafe",
+    "rating": 4.9,
+    "distance_m": 3257
+  },
+  {
+    "name": "Near Cafe",
+    "rating": 3.5,
+    "distance_m": 7437
+  }
+]
+SEARCH_RADIUS_METRES is 800, yet the first result is 3257 m from the (wrong) centre.</pre></figure>
+    </div>
+  </div>
+</article>
+
+<article class="bug" id="B7" data-sev="med">
+  <header class="bug-head">
+    <a class="bug-id" href="#B7">B7</a>
+    <span class="pill sev-med">Medium</span>
+    <span class="pill status">Reproduced</span>
+  </header>
+  <h2>Model only gets a UTC timestamp; no Singapore time, weekday or holiday info</h2>
+  <p class="claim">The prompt gets new Date().toISOString() (UTC 'Z'). Singapore is UTC+8, so 12:30 lunchtime looks like 04:30.</p>
+  <div class="cols">
+    <div class="col">
+      <h3>Source</h3>
+      <figure><figcaption>src/prompt.js<span> lines 22-26</span></figcaption><pre class="code"> 22  export function buildSystemPrompt() {
+ 23    const requestId = crypto.randomUUID();
+ 24    const now = new Date().toISOString();
+ 25    return `Request ${requestId} at ${now}. ${PERSONA}`;
+ 26  }</pre></figure>
+    </div>
+    <div class="col">
+      <h3>Run output</h3>
+      <figure><figcaption>Real src/ code, mocked network, fake keys</figcaption><pre class="out">First 70 chars of the system prompt:
+  Request 096ebce3-8365-4965-91b2-0f75f7a85921 at 2026-12-03T02:46:12.16
+Same instant in Singapore: Thursday, 03 Dec 2026, 10:46
+Prompt mentions SGT / UTC+8 / any weekday / holidays? false</pre></figure>
+    </div>
+  </div>
+</article>
+
+<article class="bug" id="B8" data-sev="med">
+  <header class="bug-head">
+    <a class="bug-id" href="#B8">B8</a>
+    <span class="pill sev-med">Medium</span>
+    <span class="pill status">Reproduced</span>
+  </header>
+  <h2>No error boundary around tool execution: one network error kills the whole turn</h2>
+  <p class="claim">executeTool is called with no try/catch; a rejected fetch propagates out of runLoop, and index.js turns it into a generic 500.</p>
+  <div class="cols">
+    <div class="col">
+      <h3>Source</h3>
+      <figure><figcaption>src/loop.js<span> lines 45-54</span></figcaption><pre class="code"> 45      for (const call of toolCalls) {
+ 46        const args = parseArgs(call.function.arguments);
+ 47        console.log(`round ${round}: ${call.function.name}`, args);
+ 48        const result = await executeTool(call.function.name, args, env);
+ 49        messages.push({
+ 50          role: "tool",
+ 51          tool_call_id: call.id,
+ 52          content: result,
+ 53        });
+ 54      }</pre></figure><figure><figcaption>src/index.js<span> lines 35-41</span></figcaption><pre class="code"> 35    try {
+ 36      const reply = await runLoop(history, message, env);
+ 37      return json({ reply });
+ 38    } catch (err) {
+ 39      console.error("chat failed:", err);
+ 40      return json({ error: "Uncle cannot think right now, try again later." }, 500);
+ 41    }</pre></figure>
+    </div>
+    <div class="col">
+      <h3>Run output</h3>
+      <figure><figcaption>Real src/ code, mocked network, fake keys</figcaption><pre class="out">Model asked for 2 tools; the first (Places) hits a simulated network error.
+runLoop result: threw -&gt; TypeError: fetch failed (simulated DNS error)
+The second tool (rain forecast) never ran, and the model never got to explain the failure.
+index.js:40 then answers HTTP 500 {"error":"Uncle cannot think right now, try again later."}</pre></figure>
+    </div>
+  </div>
+</article>
+
+<article class="bug" id="B9" data-sev="med">
+  <header class="bug-head">
+    <a class="bug-id" href="#B9">B9</a>
+    <span class="pill sev-med">Medium</span>
+    <span class="pill status">Reproduced</span>
+  </header>
+  <h2>Tool fetches have no timeout (only the LLM call does)</h2>
+  <p class="claim">Only callModel passes AbortSignal.timeout; the Places, forecast and bus fetches have no signal, so a hung upstream stalls the turn.</p>
+  <div class="cols">
+    <div class="col">
+      <h3>Source</h3>
+      <figure><figcaption>src/loop.js<span> lines 73</span></figcaption><pre class="code"> 73      signal: AbortSignal.timeout(LLM_TIMEOUT_MS),</pre></figure><figure><figcaption>src/tools.js<span> lines 115-124</span></figcaption><pre class="code">115    const res = await fetch(PLACES_URL, {
+116      method: "POST",
+117      headers: {
+118        "content-type": "application/json",
+119        "X-Goog-Api-Key": env.GOOGLE_PLACES_API_KEY,
+120        "X-Goog-FieldMask":
+121          "places.id,places.displayName,places.location,places.rating,places.currentOpeningHours",
+122      },
+123      body: JSON.stringify(body),
+124    });</pre></figure><figure><figcaption>src/tools.js<span> lines 166</span></figcaption><pre class="code">166    const res = await fetch(FORECAST_URL);</pre></figure><figure><figcaption>src/tools.js<span> lines 195</span></figcaption><pre class="code">195    const res = await fetch(url);</pre></figure>
+    </div>
+    <div class="col">
+      <h3>Run output</h3>
+      <figure><figcaption>Real src/ code, mocked network, fake keys</figcaption><pre class="out">Does each outgoing request carry an AbortSignal?
+  LLM   https://opencode.ai/inference/go/openai/v1/chat/completions/  signal: yes (timeout)
+  TOOL  https://api-open.data.gov.sg/v2/real-time/api/two-hr-forecas  signal: NONE
+  TOOL  https://places.googleapis.com/v1/places:searchText            signal: NONE
+  TOOL  https://arrivelah2.busrouter.sg/?id=07371                     signal: NONE
+  LLM   https://opencode.ai/inference/go/openai/v1/chat/completions/  signal: yes (timeout)</pre></figure>
+    </div>
+  </div>
+</article>
+
+<article class="bug" id="B10" data-sev="med">
+  <header class="bug-head">
+    <a class="bug-id" href="#B10">B10</a>
+    <span class="pill sev-med">Medium</span>
+    <span class="pill status">Reproduced</span>
+  </header>
+  <h2>Unvalidated model response: empty choices crash; null content becomes blank reply</h2>
+  <p class="claim">data.choices[0].message throws on empty/missing choices; assistant.content ?? "" returns an empty string, which the UI shows as a blank bubble.</p>
+  <div class="cols">
+    <div class="col">
+      <h3>Source</h3>
+      <figure><figcaption>src/loop.js<span> lines 41-43</span></figcaption><pre class="code"> 41      if (toolCalls.length === 0) {
+ 42        return assistant.content ?? "";
+ 43      }</pre></figure><figure><figcaption>src/loop.js<span> lines 80-82</span></figcaption><pre class="code"> 80    const data = await res.json();
+ 81    return data.choices[0].message;
+ 82  }</pre></figure><figure><figcaption>src/ui.html<span> lines 78-79</span></figcaption><pre class="code"> 78          const reply = data.reply ?? data.error ?? "No reply.";
+ 79          thinking.textContent = reply;</pre></figure>
+    </div>
+    <div class="col">
+      <h3>Run output</h3>
+      <figure><figcaption>Real src/ code, mocked network, fake keys</figcaption><pre class="out">Case A: provider returns 200 {"choices":[]}  -&gt;  threw TypeError: Cannot read properties of undefined (reading 'message')
+Case B: provider returns content:null, no tool calls  -&gt;  reply = ""
+ui.html does: data.reply ?? data.error ?? "No reply."  -&gt;  ""  (empty string is not nullish, so blank bubble)</pre></figure>
+    </div>
+  </div>
+</article>
+
+<article class="bug" id="B11" data-sev="med">
+  <header class="bug-head">
+    <a class="bug-id" href="#B11">B11</a>
+    <span class="pill sev-med">Medium</span>
+    <span class="pill status">Reproduced</span>
+  </header>
+  <h2>Malformed tool arguments crash the turn or send undefined to Places</h2>
+  <p class="claim">Valid-JSON `null` arguments make destructuring throw; `{}` sends textQuery: undefined.</p>
+  <div class="cols">
+    <div class="col">
+      <h3>Source</h3>
+      <figure><figcaption>src/loop.js<span> lines 46</span></figcaption><pre class="code"> 46        const args = parseArgs(call.function.arguments);</pre></figure><figure><figcaption>src/loop.js<span> lines 84-90</span></figcaption><pre class="code"> 84  function parseArgs(raw) {
+ 85    try {
+ 86      return JSON.parse(raw || "{}");
+ 87    } catch {
+ 88      return {};
+ 89    }
+ 90  }</pre></figure><figure><figcaption>src/tools.js<span> lines 102-106</span></figcaption><pre class="code">102  async function findLunchPlaces({ query, open_now = false }, env) {
+103    const centre = { latitude: 1.3236, longitude: 103.9273 };
+104  
+105    const body = {
+106      textQuery: query,</pre></figure>
+    </div>
+    <div class="col">
+      <h3>Run output</h3>
+      <figure><figcaption>Real src/ code, mocked network, fake keys</figcaption><pre class="out">Model returns tool arguments "null"  -&gt;  runLoop threw: TypeError: Cannot destructure property 'query' of 'object null' as it is null.
+Model returns arguments {} (or unparseable JSON, which parseArgs turns into {}):
+  Places body = {"includedType":"restaurant","openNow":false,"pageSize":10,"locationBias":{"circle":{"center":{"latitude":1.3236,"longitude":103.9273},"radius":800}}}
+textQuery is absent/undefined -&gt; sent to Google as-is.</pre></figure>
+    </div>
+  </div>
+</article>
+
+<article class="bug" id="B12" data-sev="med">
+  <header class="bug-head">
+    <a class="bug-id" href="#B12">B12</a>
+    <span class="pill sev-med">Medium</span>
+    <span class="pill status">Reproduced</span>
+  </header>
+  <h2>Client-supplied history is unvalidated and uncapped (injection + cost)</h2>
+  <p class="claim">history is spread straight into the LLM messages: any role is accepted (system/tool), and there is no length cap.</p>
+  <div class="cols">
+    <div class="col">
+      <h3>Source</h3>
+      <figure><figcaption>src/index.js<span> lines 30-36</span></figcaption><pre class="code"> 30    const { history = [], message } = body;
+ 31    if (typeof message !== "string" || message.trim() === "") {
+ 32      return json({ error: "message is required" }, 400);
+ 33    }
+ 34  
+ 35    try {
+ 36      const reply = await runLoop(history, message, env);</pre></figure><figure><figcaption>src/loop.js<span> lines 25-29</span></figcaption><pre class="code"> 25    const messages = [
+ 26      { role: "system", content: buildSystemPrompt() },
+ 27      ...history,
+ 28      { role: "user", content: message },
+ 29    ];</pre></figure>
+    </div>
+    <div class="col">
+      <h3>Run output</h3>
+      <figure><figcaption>Real src/ code, mocked network, fake keys</figcaption><pre class="out">A caller POSTs history with one forged system message + 5000 filler turns.
+Messages forwarded to the paid LLM: 5003
+Roles forwarded: {"system":2,"user":2501,"assistant":2500}
+Approx payload size: 839 KiB, no limit applied.</pre></figure>
+    </div>
+  </div>
+</article>
+
+<article class="bug" id="B13" data-sev="med">
+  <header class="bug-head">
+    <a class="bug-id" href="#B13">B13</a>
+    <span class="pill sev-med">Medium</span>
+    <span class="pill status">Reproduced</span>
+  </header>
+  <h2>Prompt caching defeated: random UUID + timestamp lead the prompt; session id new every turn</h2>
+  <p class="claim">buildSystemPrompt puts a fresh UUID and timestamp before the stable persona; runLoop makes a new x-opencode-session per turn.</p>
+  <div class="cols">
+    <div class="col">
+      <h3>Source</h3>
+      <figure><figcaption>src/prompt.js<span> lines 22-26</span></figcaption><pre class="code"> 22  export function buildSystemPrompt() {
+ 23    const requestId = crypto.randomUUID();
+ 24    const now = new Date().toISOString();
+ 25    return `Request ${requestId} at ${now}. ${PERSONA}`;
+ 26  }</pre></figure><figure><figcaption>src/loop.js<span> lines 31-33</span></figcaption><pre class="code"> 31    // One session id per turn, shared by every model call in this loop run,
+ 32    // so the OpenCode Go endpoint can route and cache consistently.
+ 33    const sessionId = crypto.randomUUID();</pre></figure>
+    </div>
+    <div class="col">
+      <h3>Run output</h3>
+      <figure><figcaption>Real src/ code, mocked network, fake keys</figcaption><pre class="out">Two identical turns. Start of the system prompt in each request:
+  turn 1: Request 5366c4e6-f0b8-4fbd-b707-c38257570437 at 2026-12-03T02:46...
+          x-opencode-session: 66a93ec7-723c-42d0-8a06-b6dc99c3624e
+  turn 2: Request b28fa85c-97b0-4e48-aec4-af084d5c50e4 at 2026-12-03T02:46...
+          x-opencode-session: 01e37950-3d2c-4af6-8bae-c819bb68584b
+Common prefix between the two system prompts: only 8 characters ("Request ") before they diverge.
+Same session id across turns? false</pre></figure>
+    </div>
+  </div>
+</article>
+
+<article class="bug" id="B14" data-sev="med">
+  <header class="bug-head">
+    <a class="bug-id" href="#B14">B14</a>
+    <span class="pill sev-med">Medium</span>
+    <span class="pill status">Reproduced</span>
+  </header>
+  <h2>No max_tokens on the model call; usage is discarded</h2>
+  <p class="claim">The request body has only model, messages, tools. data.usage is never read, so there is no token accounting.</p>
+  <div class="cols">
+    <div class="col">
+      <h3>Source</h3>
+      <figure><figcaption>src/loop.js<span> lines 68-72</span></figcaption><pre class="code"> 68      body: JSON.stringify({
+ 69        model: LLM_MODEL,
+ 70        messages,
+ 71        tools: toolDefinitions,
+ 72      }),</pre></figure><figure><figcaption>src/loop.js<span> lines 80-81</span></figcaption><pre class="code"> 80    const data = await res.json();
+ 81    return data.choices[0].message;</pre></figure>
+    </div>
+    <div class="col">
+      <h3>Run output</h3>
+      <figure><figcaption>Real src/ code, mocked network, fake keys</figcaption><pre class="out">Keys in the LLM request body: model, messages, tools
+max_tokens present? false   max_completion_tokens present? false
+Mock response carried usage {prompt_tokens: 4321, completion_tokens: 99}.
+Anything logged about usage? NO (logs: [])</pre></figure>
+    </div>
+  </div>
+</article>
+
+<article class="bug" id="B15" data-sev="med">
+  <header class="bug-head">
+    <a class="bug-id" href="#B15">B15</a>
+    <span class="pill sev-med">Medium</span>
+    <span class="pill status">Reproduced</span>
+  </header>
+  <h2>No caching or de-duplication of paid Places calls</h2>
+  <p class="claim">Identical find_lunch_places calls each hit Places again; there is no memoisation or TTL.</p>
+  <div class="cols">
+    <div class="col">
+      <h3>Source</h3>
+      <figure><figcaption>src/tools.js<span> lines 102-124</span></figcaption><pre class="code">102  async function findLunchPlaces({ query, open_now = false }, env) {
+103    const centre = { latitude: 1.3236, longitude: 103.9273 };
+104  
+105    const body = {
+106      textQuery: query,
+107      includedType: "restaurant",
+108      openNow: open_now,
+109      pageSize: MAX_PLACES,
+110      locationBias: {
+111        circle: { center: centre, radius: SEARCH_RADIUS_METRES },
+112      },
+113    };
+114  
+115    const res = await fetch(PLACES_URL, {
+116      method: "POST",
+117      headers: {
+118        "content-type": "application/json",
+119        "X-Goog-Api-Key": env.GOOGLE_PLACES_API_KEY,
+120        "X-Goog-FieldMask":
+121          "places.id,places.displayName,places.location,places.rating,places.currentOpeningHours",
+122      },
+123      body: JSON.stringify(body),
+124    });</pre></figure>
+    </div>
+    <div class="col">
+      <h3>Run output</h3>
+      <figure><figcaption>Real src/ code, mocked network, fake keys</figcaption><pre class="out">3 identical calls: find_lunch_places {"query":"chicken rice"}
+Outbound Places requests made: 3</pre></figure>
+    </div>
+  </div>
+</article>
+
+<article class="bug" id="B25" data-sev="med">
+  <header class="bug-head">
+    <a class="bug-id" href="#B25">B25</a>
+    <span class="pill sev-med">Medium</span>
+    <span class="pill status">Reproduced</span>
+  </header>
+  <h2>No retry/backoff for LLM 429 or 5xx</h2>
+  <p class="claim">A rate-limit response becomes an immediate thrown error and a 500; there is no retry.</p>
+  <div class="cols">
+    <div class="col">
+      <h3>Source</h3>
+      <figure><figcaption>src/loop.js<span> lines 60-62</span></figcaption><pre class="code"> 60  async function callModel(messages, env, sessionId) {
+ 61    const res = await fetch(`${LLM_BASE_URL}/chat/completions`, {
+ 62      method: "POST",</pre></figure><figure><figcaption>src/loop.js<span> lines 76-78</span></figcaption><pre class="code"> 76    if (!res.ok) {
+ 77      throw new Error(`LLM returned ${res.status}: ${await res.text()}`);
+ 78    }</pre></figure>
+    </div>
+    <div class="col">
+      <h3>Run output</h3>
+      <figure><figcaption>Real src/ code, mocked network, fake keys</figcaption><pre class="out">Mock LLM answers 429 with Retry-After: 2
+LLM requests made: 1   (no retry)
+Thrown: LLM returned 429: rate limited</pre></figure>
+    </div>
+  </div>
+</article>
+
+<article class="bug" id="B16" data-sev="low">
+  <header class="bug-head">
+    <a class="bug-id" href="#B16">B16</a>
+    <span class="pill sev-low">Low</span>
+    <span class="pill status">Confirmed in code</span>
+  </header>
+  <h2>Stale TODO comment and README step</h2>
+  <p class="claim">Both constants are filled in, but loop.js:4 still says TODO and README step 4 still tells people to fill in 'TODO' constants.</p>
+  <div class="cols">
+    <div class="col">
+      <h3>Source</h3>
+      <figure><figcaption>src/loop.js<span> lines 4-6</span></figcaption><pre class="code">  4  // TODO: set the base URL and model for your OpenAI-compatible provider.
+  5  const LLM_BASE_URL = "https://opencode.ai/inference/go/openai/v1/chat/completions";
+  6  const LLM_MODEL = "glm-5.3-flash";</pre></figure><figure><figcaption>README.md<span> lines 45</span></figcaption><pre class="code"> 45  4. Fill in the two `TODO` constants at the top of `src/loop.js`: `LLM_BASE_URL` and `LLM_MODEL`, for the OpenCode Go endpoint and model. The Go endpoint requires an `x-opencode-session` header, which `callModel` already sends.</pre></figure>
+    </div>
+    <div class="col">
+      <h3>Static check</h3>
+      <figure><figcaption>Read from the repo</figcaption><pre class="out">Constants are real values: LLM_BASE_URL and LLM_MODEL are no longer the string "TODO".
+But grep for TODO still matches:
+  src/loop.js:4
+  README.md:45</pre></figure>
+    </div>
+  </div>
+</article>
+
+<article class="bug" id="B17" data-sev="low">
+  <header class="bug-head">
+    <a class="bug-id" href="#B17">B17</a>
+    <span class="pill sev-low">Low</span>
+    <span class="pill status">Confirmed in code</span>
+  </header>
+  <h2>CLAUDE.md says .dev.vars is gitignored, but it is not</h2>
+  <p class="claim">.gitignore lists node_modules/, .wrangler/, .env, .DS_Store only. Following CLAUDE.md and creating .dev.vars would leave it untracked-but-committable.</p>
+  <div class="cols">
+    <div class="col">
+      <h3>Source</h3>
+      <figure><figcaption>CLAUDE.md<span> lines 6</span></figcaption><pre class="code">  6  - Secrets come from `env` only, never in code, `wrangler.toml`, or committed files. `.dev.vars` is gitignored.</pre></figure><figure><figcaption>.gitignore<span> lines 1-4</span></figcaption><pre class="code">  1  node_modules/
+  2  .wrangler/
+  3  .env
+  4  .DS_Store</pre></figure>
+    </div>
+    <div class="col">
+      <h3>Static check</h3>
+      <figure><figcaption>Read from the repo</figcaption><pre class="out">'.dev.vars' appears in .gitignore? false
+README tells people to use .env for local dev; CLAUDE.md names .dev.vars. The docs disagree.</pre></figure>
+    </div>
+  </div>
+</article>
+
+<article class="bug" id="B18" data-sev="low">
+  <header class="bug-head">
+    <a class="bug-id" href="#B18">B18</a>
+    <span class="pill sev-low">Low</span>
+    <span class="pill status">Confirmed in code</span>
+  </header>
+  <h2>Test title/assertion mismatch and no test for formatPlaces</h2>
+  <p class="claim">Test title says 'under 600 m' but asserts 400-550 m. formatPlaces (where the Bedok bug lives) is untested.</p>
+  <div class="cols">
+    <div class="col">
+      <h3>Source</h3>
+      <figure><figcaption>test/formatters.test.js<span> lines 52-58</span></figcaption><pre class="code"> 52  test("haversineMetres measures CT Hub 2 to Lavender MRT at under 600 m", () =&gt; {
+ 53    const ctHub2 = { latitude: 1.3115, longitude: 103.8615 };
+ 54    const lavenderMrt = { latitude: 1.3073, longitude: 103.8631 };
+ 55    const distance = haversineMetres(ctHub2, lavenderMrt);
+ 56    assert.ok(distance &gt; 400 &amp;&amp; distance &lt; 550, `got ${distance}`);
+ 57  });
+ 58  </pre></figure>
+    </div>
+    <div class="col">
+      <h3>Static check</h3>
+      <figure><figcaption>Read from the repo</figcaption><pre class="out">Occurrences of 'formatPlaces' in test/formatters.test.js: 0
+findLunchPlaces / the search origin is not covered either, which is why the Bedok centre slipped through.</pre></figure>
+    </div>
+  </div>
+</article>
+
+<article class="bug" id="B19" data-sev="low">
+  <header class="bug-head">
+    <a class="bug-id" href="#B19">B19</a>
+    <span class="pill sev-low">Low</span>
+    <span class="pill status">Reproduced</span>
+  </header>
+  <h2>formatForecast throws if `forecasts` is missing</h2>
+  <p class="claim">items[0] is optional-chained but item.forecasts.find is not.</p>
+  <div class="cols">
+    <div class="col">
+      <h3>Source</h3>
+      <figure><figcaption>src/tools.js<span> lines 177-181</span></figcaption><pre class="code">177    const item = payload?.data?.items?.[0];
+178    if (!item) {
+179      return { error: "No forecast available" };
+180    }
+181    const entry = item.forecasts.find((f) =&gt; f.area === area);</pre></figure>
+    </div>
+    <div class="col">
+      <h3>Run output</h3>
+      <figure><figcaption>Real src/ code, mocked network, fake keys</figcaption><pre class="out">formatForecast({data:{items:[{}]}}, "Kallang")  -&gt;  TypeError: Cannot read properties of undefined (reading 'find')</pre></figure>
+    </div>
+  </div>
+</article>
+
+<article class="bug" id="B20" data-sev="low">
+  <header class="bug-head">
+    <a class="bug-id" href="#B20">B20</a>
+    <span class="pill sev-low">Low</span>
+    <span class="pill status">Reproduced</span>
+  </header>
+  <h2>formatPlaces throws on a place without a location</h2>
+  <p class="claim">haversineMetres(origin, undefined) is not guarded.</p>
+  <div class="cols">
+    <div class="col">
+      <h3>Source</h3>
+      <figure><figcaption>src/tools.js<span> lines 137-143</span></figcaption><pre class="code">137  export function formatPlaces(places, origin) {
+138    return places.map(({ displayName, rating, location }) =&gt; ({
+139      name: displayName?.text ?? "Unnamed",
+140      rating: rating ?? null,
+141      distance_m: Math.round(haversineMetres(origin, location)),
+142    }));
+143  }</pre></figure>
+    </div>
+    <div class="col">
+      <h3>Run output</h3>
+      <figure><figcaption>Real src/ code, mocked network, fake keys</figcaption><pre class="out">formatPlaces([{displayName:{text:"X"}}], CT_HUB_2)  -&gt;  TypeError: Cannot read properties of undefined (reading 'latitude')</pre></figure>
+    </div>
+  </div>
+</article>
+
+<article class="bug" id="B21" data-sev="low">
+  <header class="bug-head">
+    <a class="bug-id" href="#B21">B21</a>
+    <span class="pill sev-low">Low</span>
+    <span class="pill status">Confirmed in code</span>
+  </header>
+  <h2>UI stores error replies in conversation history</h2>
+  <p class="claim">ui.html never checks res.ok; on a 500 the error text is pushed into history as an assistant turn and re-sent to the model next time.</p>
+  <div class="cols">
+    <div class="col">
+      <h3>Source</h3>
+      <figure><figcaption>src/ui.html<span> lines 72-84</span></figcaption><pre class="code"> 72          const res = await fetch("/chat", {
+ 73            method: "POST",
+ 74            headers: { "content-type": "application/json" },
+ 75            body: JSON.stringify({ history, message }),
+ 76          });
+ 77          const data = await res.json();
+ 78          const reply = data.reply ?? data.error ?? "No reply.";
+ 79          thinking.textContent = reply;
+ 80          history.push({ role: "user", content: message });
+ 81          history.push({ role: "assistant", content: reply });
+ 82        } catch (err) {
+ 83          thinking.textContent = "Cannot reach Uncle. Try again.";
+ 84        } finally {</pre></figure>
+    </div>
+    <div class="col">
+      <h3>Static check</h3>
+      <figure><figcaption>Read from the repo</figcaption><pre class="out">Fake 500 body: {"error":"Uncle cannot think right now, try again later."}
+history after the UI's own push logic:
+[
+  {
+    "role": "user",
+    "content": "any good food nearby"
+  },
+  {
+    "role": "assistant",
+    "content": "Uncle cannot think right now, try again later."
+  }
+]
+This history is sent back on the next /chat call.</pre></figure>
+    </div>
+  </div>
+</article>
+
+<article class="bug" id="B22" data-sev="low">
+  <header class="bug-head">
+    <a class="bug-id" href="#B22">B22</a>
+    <span class="pill sev-low">Low</span>
+    <span class="pill status">Reproduced</span>
+  </header>
+  <h2>stop_code is not validated</h2>
+  <p class="claim">Tool says five-digit code; a leading-zero-dropped '7371' is sent upstream unchanged.</p>
+  <div class="cols">
+    <div class="col">
+      <h3>Source</h3>
+      <figure><figcaption>src/tools.js<span> lines 193-195</span></figcaption><pre class="code">193  async function getBusArrivals({ stop_code }) {
+194    const url = `${BUS_URL}?id=${encodeURIComponent(stop_code)}`;
+195    const res = await fetch(url);</pre></figure>
+    </div>
+    <div class="col">
+      <h3>Run output</h3>
+      <figure><figcaption>Real src/ code, mocked network, fake keys</figcaption><pre class="out">Fetched: https://arrivelah2.busrouter.sg/?id=7371
+Fetched: https://arrivelah2.busrouter.sg/?id=abc%20def</pre></figure>
+    </div>
+  </div>
+</article>
+
+<article class="bug" id="B23" data-sev="low">
+  <header class="bug-head">
+    <a class="bug-id" href="#B23">B23</a>
+    <span class="pill sev-low">Low</span>
+    <span class="pill status">Reproduced</span>
+  </header>
+  <h2>minutesFromNow rounding and clamping hide detail</h2>
+  <p class="claim">Math.round turns 29 s into 0 min; negative durations are clamped to 0, hiding a bus that already left.</p>
+  <div class="cols">
+    <div class="col">
+      <h3>Source</h3>
+      <figure><figcaption>src/tools.js<span> lines 217-222</span></figcaption><pre class="code">217  function minutesFromNow(arrival) {
+218    if (!arrival || typeof arrival.duration_ms !== "number") {
+219      return null;
+220    }
+221    return Math.max(0, Math.round(arrival.duration_ms / 60000));
+222  }</pre></figure>
+    </div>
+    <div class="col">
+      <h3>Run output</h3>
+      <figure><figcaption>Real src/ code, mocked network, fake keys</figcaption><pre class="out">Input: next = 29 000 ms, subsequent = -90 000 ms (already departed)
+Output: {"service":"13","next_min":0,"subsequent_min":0}</pre></figure>
+    </div>
+  </div>
+</article>
+
+<article class="bug" id="B24" data-sev="low">
+  <header class="bug-head">
+    <a class="bug-id" href="#B24">B24</a>
+    <span class="pill sev-low">Low</span>
+    <span class="pill status">Reproduced</span>
+  </header>
+  <h2>User-derived tool arguments are logged on every call</h2>
+  <p class="claim">console.log writes the model-supplied args (derived from what the user typed) to the Worker logs.</p>
+  <div class="cols">
+    <div class="col">
+      <h3>Source</h3>
+      <figure><figcaption>src/loop.js<span> lines 47</span></figcaption><pre class="code"> 47        console.log(`round ${round}: ${call.function.name}`, args);</pre></figure>
+    </div>
+    <div class="col">
+      <h3>Run output</h3>
+      <figure><figcaption>Real src/ code, mocked network, fake keys</figcaption><pre class="out">Captured console.log output:
+  round 0: find_lunch_places {"query":"vegan lunch near my office"}</pre></figure>
+    </div>
+  </div>
+</article>
+  </div>
+
+  <footer class="foot">
+    <p><b>How this was produced.</b> A script imported the repo's own <code>src/loop.js</code>, <code>src/tools.js</code> and <code>src/prompt.js</code> and replaced <code>fetch</code> with mocks. It used fake API keys and blocked every real network call, so nothing was sent or billed. The repository was not changed.</p>
+    <p><b>Reading the status.</b> "Reproduced" means the code was run and showed the behaviour. "Confirmed in code" means the evidence is the source itself, for example a missing gitignore entry or a stale comment.</p>
+  </footer>
+</main>
+
+<script>
+(function(){
+  var btns=document.querySelectorAll('.filters button');
+  var cards=document.querySelectorAll('.bug');
+  var chips=document.querySelectorAll('.tocchip');
+  function apply(f){
+    btns.forEach(function(b){b.setAttribute('aria-pressed',b.dataset.f===f?'true':'false')});
+    cards.forEach(function(c){c.hidden=!(f==='all'||c.dataset.sev===f)});
+    chips.forEach(function(c){c.hidden=!(f==='all'||c.dataset.sev===f)});
+  }
+  btns.forEach(function(b){b.addEventListener('click',function(){apply(b.dataset.f)})});
+  window.addEventListener('hashchange',function(){
+    var id=location.hash.slice(1),el=id&&document.getElementById(id);
+    if(el&&el.hidden){apply('all')}
+  });
+  var id=location.hash.slice(1);
+  if(id&&document.getElementById(id)){document.getElementById(id).scrollIntoView()}
+})();
+</script>
+</body>
+</html>
