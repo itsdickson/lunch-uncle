@@ -20,7 +20,21 @@ How you work:
  * Build the system prompt for one request.
  */
 export function buildSystemPrompt() {
-  const requestId = crypto.randomUUID();
-  const now = new Date().toISOString();
-  return `Request ${requestId} at ${now}. ${PERSONA}`;
+  return `${PERSONA}\n\nCurrent time in Singapore: ${singaporeNow()}.`;
+}
+
+/**
+ * Current Singapore time with weekday, e.g. "Thursday, 3 December 2026, 10:46".
+ */
+export function singaporeNow(date = new Date()) {
+  return new Intl.DateTimeFormat("en-SG", {
+    timeZone: "Asia/Singapore",
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(date);
 }
